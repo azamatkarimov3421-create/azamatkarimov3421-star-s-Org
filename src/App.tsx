@@ -28,6 +28,7 @@ import BotVsBotModal from './components/BotVsBotModal';
 import VsAiModal from './components/VsAiModal';
 import StandaloneChessClockModal from './components/StandaloneChessClockModal';
 import GameInviteModal from './components/GameInviteModal';
+import DesktopLockGate from './components/DesktopLockGate';
 import { GameInvitePayload } from './services/onlineService';
 
 export type ScreenType =
@@ -517,8 +518,10 @@ function AppContent() {
 
 export default function App() {
   return (
-    <GameProvider>
-      <AppContent />
-    </GameProvider>
+    <DesktopLockGate>
+      <GameProvider>
+        <AppContent />
+      </GameProvider>
+    </DesktopLockGate>
   );
 }
