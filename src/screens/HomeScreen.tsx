@@ -74,7 +74,8 @@ export default function HomeScreen({
       typeof window !== 'undefined' &&
       !window.matchMedia('(prefers-color-scheme: dark)').matches);
 
-  const isMobileSimulation = !isAndroidApk && webDeviceView === 'phone';
+  const isElectronDesktop = typeof window !== 'undefined' && Boolean((window as any).electronDesktop?.isDesktop);
+  const isMobileSimulation = !isAndroidApk && !isElectronDesktop && webDeviceView === 'phone';
 
   const hasActiveMatch =
     state.gameMode !== 'aiVsAi' &&
@@ -168,7 +169,7 @@ export default function HomeScreen({
 
             {/* O'ng Boshqaruvlar */}
             <div className="flex items-center gap-1.5 shrink-0">
-              {!isAndroidApk && onSetWebDeviceView && (
+              {!isAndroidApk && !isElectronDesktop && onSetWebDeviceView && (
                 <div className={`hidden sm:flex items-center p-0.5 rounded-xl ${pillTrack}`}>
                   <button
                     onClick={() => onSetWebDeviceView('notebook')}

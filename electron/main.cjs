@@ -1,9 +1,30 @@
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
+const fs = require('fs');
+const http = require('http');
 const security = require('./security.cjs');
 
 let mainWindow = null;
+let localServer = null;
+let localServerPort = 45821;
 let isOwnerAuthenticated = false;
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.glb': 'model/gltf-binary',
+  '.json': 'application/json; charset=utf-8',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.woff2': 'font/woff2',
+};
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -17,14 +38,56 @@ if (!gotLock) {
   });
 }
 
-function createWindow() {
+function startLocalDistServer() {
+  const distDir = path.join(__dirname, '..', 'dist');
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      try {
+        const cleanUrl = decodeURIComponent((req.url || '/').split('?')[0]);
+        let relPath = cleanUrl === '/' ? 'index.html' : cleanUrl.replace(/^\/+/, '');
+        let filePath = path.join(distDir, relPath);
+
+        if (!filePath.startsWith(distDir) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+          filePath = path.join(distDir, 'index.html');
+        }
+
+        const ext = path.extname(filePath).toLowerCase();
+        res.writeHead(200, {
+          'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+          'Cache-Control': 'no-cache',
+        });
+        fs.createReadStream(filePath).pipe(res);
+      } catch {
+        res.writeHead(500);
+        res.end('Server error');
+      }
+    });
+
+    server.on('error', () => {
+      server.listen(0, '127.0.0.1', () => {
+        localServer = server;
+        localServerPort = server.address().port;
+        resolve(localServerPort);
+      });
+    });
+
+    server.listen(45821, '127.0.0.1', () => {
+      localServer = server;
+      localServerPort = server.address().port;
+      resolve(localServerPort);
+    });
+  });
+}
+
+async function createWindow() {
   const iconPath = path.join(__dirname, '..', 'public', 'nur-chess-logo.png');
 
   mainWindow = new BrowserWindow({
-    width: 1320,
-    height: 840,
+    width: 1200,
+    height: 760,
     minWidth: 420,
-    minHeight: 680,
+    minHeight: 660,
+    center: true,
     title: 'Nur Shaxmat 100',
     icon: iconPath,
     autoHideMenuBar: true,
@@ -54,9 +117,10 @@ function createWindow() {
 
   const devUrl = process.env.ELECTRON_START_URL;
   if (devUrl) {
-    mainWindow.loadURL(devUrl);
+    await mainWindow.loadURL(devUrl);
   } else {
-    mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+    const port = await startLocalDistServer();
+    await mainWindow.loadURL(`http://127.0.0.1:${port}/`);
   }
 
   mainWindow.on('closed', () => {
@@ -140,13 +204,20 @@ function registerIpc() {
   });
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   registerIpc();
-  createWindow();
+  await createWindow();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
+});
+
+app.on('will-quit', () => {
+  if (localServer) {
+    try { localServer.close(); } catch {}
+    localServer = null;
+  }
 });
 
 app.on('window-all-closed', () => {
